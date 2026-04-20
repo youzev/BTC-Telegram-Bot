@@ -2,6 +2,23 @@ import requests
 import time
 import os
 from dotenv import load_dotenv
+from flask import Flask  # سطر جديد
+from threading import Thread # سطر جديد
+
+# --- جزء السيرفر الوهمي عشان Render يفضل شغال ببلاش ---
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "I'm alive"
+
+def run():
+    app.run(host='0.0.0.0', port=8080)
+
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
+# ---------------------------------------------------
 
 load_dotenv()
 
@@ -20,42 +37,37 @@ class CryptoPriceChecker:
             data = response.json()
             return float(data['data']['amount'])
         except Exception as e:
-            print(f"Error fetching price: {e}")
+            print(f"Error: {e}")
             return None
 
     def send_telegram(self, message):
         telegram_url = f"https://api.telegram.org/bot{self.token}/sendMessage"
         params = {"chat_id": self.chat_id, "text": message}
-        try:
-            requests.get(telegram_url, params=params)
-        except Exception as e:
-            print(f"Telegram error: {e}")
+        requests.get(telegram_url, params=params)
 
-# --- الإعدادات ---
+# الإعدادات
 SELL_TARGET = 78000.0
 BUY_TARGET = 72000.0
 
-monitor = CryptoPriceChecker("https://api.coinbase.com/v2/prices/BTC-USD/spot", MY_TOKEN, MY_ID)
+monitor = CryptoPriceChecker("https://api.coinbase.com/v2/prices/ETH-USD/spot", MY_TOKEN, MY_ID)
 
-print("🚀 البوت شغال وهيبعتلك تحديث كل 30 ثانية...")
+# تشغيل السيرفر الوهمي قبل ما نبدأ اللوب
+keep_alive() 
+
+print("🚀 البوت شغال سحابي دلوقتي!")
 
 while True:
     price = monitor.get_price()
-    
     if price:
-        # تحديد حالة السوق في متغير
         if price >= SELL_TARGET:
             status = "🔴 حالة بيع (SELL)"
         elif price <= BUY_TARGET:
             status = "🟢 حالة شراء (BUY)"
         else:
-            status = "🟡 استنى (HOLD/Wait)"
+            status = "🟡 استنى (HOLD)"
 
-        # الرسالة اللي هتوصلك كل 30 ثانية
-        msg = f"BTC Price: ${price}\nStatus: {status}"
-        
+        msg = f"Price: ${price}\nStatus: {status}"
         monitor.send_telegram(msg)
-        print(f"Sent update: {price} - {status}")
+        print(f"Sent update: {price}")
 
-    # الانتظار لمدة 30 ثانية
     time.sleep(30)
